@@ -1,26 +1,19 @@
-# Advocate Diary — private
+# Advocate Diary Pro
 
-Private case diary for Mr. Rakesh Arora. Only his Google account (Advocate mode) and one clerk login can open it.
+Multi-advocate court case diary (sold to advocates). Separate from the private family app.
 
-- **Setup:** see [SETUP.md](SETUP.md)
-- **Stack:** React + Vite (hosted on Netlify), Supabase (database, login, server functions)
-- **Database rules:** `supabase/schema.sql`
-- **Server functions:** `supabase/functions/` (AI Assistant, AI Cleanup, clerk password)
+- Website: Netlify site `advocate-diary-pro` (https://advocate-diary-pro.netlify.app)
+- Database + server functions: Supabase project `advocate-diary-pro` (Mumbai)
 
-## Modes
-| Feature | Advocate | Clerk |
-|---|---|---|
-| View all cases, search, print | ✅ | ✅ |
-| See Vakil names (lists, search, filter, AI) | ✅ | ❌ hidden |
-| Change date / reserve / declared / missing / reactivate | ✅ | ✅ |
-| WhatsApp messages (opens WhatsApp; you press Send) | ✅ | ✅ |
-| AI Assistant | ✅ | ✅ |
-| Add / edit / delete cases | ✅ | ❌ |
-| Trash, History & Undo, Data Cleanup, Settings | ✅ | ❌ |
+## Accounts
+- **Admin**: creates advocate accounts, switches them on/off, resets passwords, views any advocate's cases (read-only). First-time setup at `/setup` (works once, only for the email in `admin_emails`).
+- **Advocate**: own diary only. Must set own password at first login.
+- **Clerk**: signs in on the Clerk tab with the advocate's email + clerk password set by the advocate.
 
-## Local development
-```
-cp .env.example .env   # fill in your Supabase URL and anon key
-npm install
-npm run dev
-```
+## AI
+Each advocate adds their own key (Claude, ChatGPT, Gemini, DeepSeek, Grok, Mistral, OpenRouter) in Settings. Keys are stored encrypted (`ai_secrets`, server-only). Used for Ask AI, smart Excel import and Data Cleanup.
+
+## Files
+- `supabase/schema.sql` — tables, security rules, functions
+- `supabase/functions/*` — server functions (`_shared` = common code + AI providers)
+- `src/lib/smartImport.ts` — reads any Excel layout and converts rows
