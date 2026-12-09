@@ -1,0 +1,196 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Eye, KeyRound, Loader2, MoreVertical, Pencil, Power, Search, Trash2, UserPlus, X } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { callFn } from "@/lib/auth";
+import { useConfirm } from "@/lib/confirm";
+import { formatDateTime } from "@/lib/dates";
+import { providerName } from "@/lib/providers";
+import Loading from "@/components/Loading";
+import { toast } from "sonner";
+
+export interface Advocate {
+  id: string; email: string; name: string; firm_name: string; phone: string; active: boolean;
+  created_at: string; cases: number; has_clerk: boolean; ai_provider: string | null; last_sign_in: string | null;
+}
+
+const strongPassword = () => {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const a = crypto.getRandomValues(new Uint32Array(10));
+  return Array.from(a, (n) => chars[n % chars.length]).join("");
+};
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-3" onClick={onClose}>
+      <div className="bg-card rounded-t-3xl sm:rounded-2xl p-6 w-full sm:max-w-md shadow-lift max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-extrabold text-ink">{title}</h3>
+          <button className="btn-ghost p-1.5" onClick={onClose}><X className="w-5 h-5" /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Credentials({ email, password }: { email: string; password: string }) {
+  const text = `Advocate Diary Pro\nWebsite: ${window.location.origin}\nEmail: ${email}\nTemporary password: ${password}\n(You will be asked to set your own password the first time you sign in.)`;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Send these details to the advocate. The password is shown only now.</p>
+      <pre className="bg-muted rounded-xl p-3 text-xs whitespace-pre-wrap font-mono">{text}</pre>
+      <button className="btn-primary w-full" onClick={() => { navigator.clipboard.writeText(text); toast.success("Copied"); }}>Copy details</button>
+    </div>
+  );
+}
+
+export default function Admin() {
+  const qc = useQueryClient();
+  const confirm = useConfirm();
+  const [q, setQ] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState({ name: "", email: "", phone: "", firm_name: "", password: strongPassword() });
+  const [done, setDone] = useState<{ email: string; password: string } | null>(null);
+  const [editing, setEditing] = useState<Advocate | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const { data: list = [], isLoading } = useQuery({
+    queryKey: ["advocates"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("admin_advocates");
+      if (error) throw error;
+      return data as Advocate[];
+    },
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["advocates"] });
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await callFn("admin-users", { action: "create", ...form });
+      setDone({ email: form.email.trim().toLowerCase(), password: form.password });
+      setCreating(false);
+      setForm({ name: "", email: "", phone: "", firm_name: "", password: strongPassword() });
+      refresh();
+    } catch (err) { toast.error((err as Error).message); }
+    setBusy(false);
+  }
+
+  async function act(a: Advocate, action: string, extra: Record<string, unknown> = {}) {
+    setMenu(null);
+    try { await callFn("admin-users", { action, id: a.id, ...extra }); refresh(); return true; }
+    catch (err) { toast.error((err as Error).message); return false; }
+  }
+
+  async function toggle(a: Advocate) {
+    const on = !a.active;
+    if (!(await confirm({ title: on ? `Switch on ${a.name || a.email}?` : `Switch off ${a.name || a.email}?`,
+      message: on ? "They and their clerk can sign in again. All their cases are still there." : "They and their clerk lose access at once. Their cases are kept, and you can switch them on again any time.",
+      confirmText: on ? "Switch on" : "Switch off", danger: !on }))) return;
+    if (await act(a, "set_active", { active: on })) toast.success(on ? "Switched on" : "Switched off");
+  }
+
+  async function resetPwd(a: Advocate) {
+    if (!(await confirm({ title: `Reset password for ${a.name || a.email}?`, message: "A new temporary password will be made. They must set their own password when they next sign in." }))) return;
+    const password = strongPassword();
+    if (await act(a, "reset_password", { password })) setDone({ email: a.email, password });
+  }
+
+  async function del(a: Advocate) {
+    if (!(await confirm({ title: `Delete ${a.name || a.email} for ever?`, message: `This permanently deletes the account, their clerk login and all ${a.cases} case(s). This cannot be undone.\n\nTip: "Switch off" keeps their data instead.`, confirmText: "Delete for ever", danger: true }))) return;
+    if (!(await confirm({ title: "Are you completely sure?", message: `${a.email} and all their data will be gone permanently.`, confirmText: "Yes, delete", danger: true }))) return;
+    if (await act(a, "delete")) toast.success("Deleted");
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    if (await act(editing, "update", { name: editing.name, firm_name: editing.firm_name, phone: editing.phone })) { toast.success("Saved"); setEditing(null); }
+  }
+
+  if (isLoading) return <Loading />;
+  const shown = list.filter((a) => !q || `${a.name} ${a.email} ${a.firm_name} ${a.phone}`.toLowerCase().includes(q.toLowerCase()));
+  const activeCount = list.filter((a) => a.active).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
+        <div><h1 className="page-title">Advocates</h1><p className="page-sub">{list.length} account(s) · {activeCount} switched on</p></div>
+        <button className="btn-accent py-2.5" onClick={() => setCreating(true)}><UserPlus className="w-4 h-4" /> New advocate</button>
+      </div>
+
+      <div className="relative max-w-md">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <input className="input pl-10" placeholder="Search name, email, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+
+      {shown.length === 0 ? <div className="card py-16 text-center text-muted-foreground">{list.length ? "No match" : "No advocates yet. Tap “New advocate” to create the first account."}</div> : (
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {shown.map((a) => (
+            <div key={a.id} className={`card p-5 relative ${a.active ? "" : "opacity-60"}`}>
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-primary-soft text-primary font-extrabold flex items-center justify-center">{(a.name || a.email)[0]?.toUpperCase()}</div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-ink truncate">{a.name || "—"}</p>
+                  <p className="text-xs text-muted-foreground truncate">{a.email}</p>
+                  {a.firm_name && <p className="text-xs text-muted-foreground truncate">{a.firm_name}</p>}
+                </div>
+                <button className="btn-ghost p-1.5" onClick={() => setMenu(menu === a.id ? null : a.id)}><MoreVertical className="w-4 h-4" /></button>
+                {menu === a.id && (
+                  <div className="absolute right-4 top-12 z-10 card shadow-lift p-1.5 w-52 grid">
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => { setEditing(a); setMenu(null); }}><Pencil className="w-4 h-4" /> Edit details</button>
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => resetPwd(a)}><KeyRound className="w-4 h-4" /> Reset password</button>
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm text-destructive" onClick={() => { setMenu(null); del(a); }}><Trash2 className="w-4 h-4" /> Delete account</button>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5 mt-4">
+                <span className={`chip ${a.active ? "bg-emerald-50 text-emerald-700" : "bg-muted text-muted-foreground"}`}>{a.active ? "On" : "Off"}</span>
+                <span className="chip bg-muted text-ink">{a.cases} cases</span>
+                <span className="chip bg-muted text-ink">{a.has_clerk ? "Clerk on" : "No clerk"}</span>
+                <span className={`chip ${a.ai_provider ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground"}`}>{a.ai_provider ? `AI: ${providerName(a.ai_provider)}` : "No AI key"}</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-3">{a.phone && `${a.phone} · `}Last sign-in: {a.last_sign_in ? formatDateTime(a.last_sign_in) : "never"}</p>
+              <div className="grid grid-cols-2 gap-2 mt-4">
+                <Link to={`/admin/${a.id}`} className="btn-outline btn-sm py-2"><Eye className="w-3.5 h-3.5" /> Open cases</Link>
+                <button className={`btn-sm py-2 btn ${a.active ? "bg-muted hover:bg-secondary" : "bg-primary text-white"}`} onClick={() => toggle(a)}><Power className="w-3.5 h-3.5" /> {a.active ? "Switch off" : "Switch on"}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {creating && (
+        <Modal title="New advocate" onClose={() => setCreating(false)}>
+          <form onSubmit={create} className="space-y-3">
+            <label className="block space-y-1.5"><span className="label">Name *</span><input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+            <label className="block space-y-1.5"><span className="label">Email (their login) *</span><input className="input" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+            <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+            <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={form.firm_name} onChange={(e) => setForm({ ...form, firm_name: e.target.value })} /></label>
+            <label className="block space-y-1.5"><span className="label">Temporary password</span>
+              <div className="flex gap-2"><input className="input font-mono" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                <button type="button" className="btn-outline shrink-0" onClick={() => setForm({ ...form, password: strongPassword() })}>New</button></div>
+            </label>
+            <button className="btn-primary w-full py-3" disabled={busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} Create account</button>
+          </form>
+        </Modal>
+      )}
+      {done && <Modal title="Login details" onClose={() => setDone(null)}><Credentials {...done} /></Modal>}
+      {editing && (
+        <Modal title="Edit advocate" onClose={() => setEditing(null)}>
+          <form onSubmit={saveEdit} className="space-y-3">
+            <p className="text-xs text-muted-foreground">{editing.email}</p>
+            <label className="block space-y-1.5"><span className="label">Name</span><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+            <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} /></label>
+            <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={editing.firm_name} onChange={(e) => setEditing({ ...editing, firm_name: e.target.value })} /></label>
+            <button className="btn-primary w-full py-3">Save</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
