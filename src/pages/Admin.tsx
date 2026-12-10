@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, KeyRound, Loader2, MoreVertical, Pencil, Power, Search, Trash2, UserPlus, X } from "lucide-react";
+import { Download, Eye, KeyRound, Loader2, MoreVertical, Pencil, Power, Search, Trash2, UserPlus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { callFn } from "@/lib/auth";
 import { useConfirm } from "@/lib/confirm";
@@ -139,6 +139,21 @@ export default function Admin() {
     catch (err) { toast.error((err as Error).message); return false; }
   }
 
+  async function backup(a: Advocate) {
+    setMenu(null);
+    const out: unknown[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("cases").select("*").eq("owner_id", a.id).is("deleted_at", null).order("next_date").range(from, from + 999);
+      if (error) { toast.error(error.message); return; }
+      out.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    if (!out.length) { toast.info("This advocate has no cases yet"); return; }
+    const [{ exportCases }, { rowToCase }] = await Promise.all([import("@/lib/excel"), import("@/lib/cases")]);
+    exportCases(out.map(rowToCase), a.name || a.email);
+    toast.success(`Backup downloaded (${out.length} cases)`);
+  }
+
   async function toggle(a: Advocate) {
     const on = !a.active;
     if (!(await confirm({ title: on ? `Switch on ${a.name || a.email}?` : `Switch off ${a.name || a.email}?`,
@@ -208,6 +223,7 @@ export default function Admin() {
                 {menu === a.id && (
                   <div className="absolute right-4 top-12 z-10 card shadow-lift p-1.5 w-52 grid">
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => openEdit(a)}><Pencil className="w-4 h-4" /> Edit advocate</button>
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => backup(a)}><Download className="w-4 h-4" /> Download backup</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => resetPwd(a)}><KeyRound className="w-4 h-4" /> Reset password</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm text-destructive" onClick={() => { setMenu(null); del(a); }}><Trash2 className="w-4 h-4" /> Delete account</button>
                   </div>

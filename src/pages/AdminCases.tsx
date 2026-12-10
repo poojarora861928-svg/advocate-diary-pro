@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Eye } from "lucide-react";
+import { ArrowLeft, Download, Eye } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { rowToCase, type CaseStatus } from "@/lib/cases";
 import { formatDate } from "@/lib/dates";
@@ -39,10 +40,17 @@ export default function AdminCases() {
 
   return (
     <div className="space-y-5">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
       <div>
         <Link to="/admin" className="btn-ghost btn-sm -ml-2 mb-1"><ArrowLeft className="w-4 h-4" /> All advocates</Link>
         <h1 className="page-title">{who?.name || who?.email || "Advocate"}</h1>
         <p className="page-sub flex items-center gap-1.5"><Eye className="w-4 h-4" /> View only · {all.length} cases</p>
+      </div>
+      <button className="btn-primary" disabled={!all.length} onClick={async () => {
+        const { exportCases } = await import("@/lib/excel");
+        exportCases(all, who?.name || who?.email || "advocate");
+        toast.success("Backup downloaded");
+      }}><Download className="w-4 h-4" /> Download backup ({all.length} cases)</button>
       </div>
       <div className="flex gap-2 flex-wrap">
         {tabs.map(([s, label]) => (
