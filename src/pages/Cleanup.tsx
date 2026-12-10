@@ -22,7 +22,8 @@ async function aiGroups(field: Field, values: string[]): Promise<{ canonical: st
 
 export default function Cleanup() {
   const { data: all = [] } = useCases();
-  const { ai } = useAuth();
+  const { ai: hasKey, isPro } = useAuth();
+  const ai = hasKey && isPro;
   const action = useAction();
   const confirm = useConfirm();
   const [changes, setChanges] = useState<Change[] | null>(null);
@@ -126,7 +127,8 @@ export default function Cleanup() {
         <h1 className="page-title">Data Cleanup</h1>
         <p className="text-sm text-muted-foreground">Fix different spellings of the same District or Vakil. Preview first; nothing changes until you press Apply.</p>
       </div>
-      {!ai && <div className="card p-4 text-sm bg-accent-soft/40">AI suggestions need your own AI key. <Link to="/settings#ai" className="font-bold text-accent underline">Add it in Settings</Link>. Manual change below works without AI.</div>}
+      {!isPro ? <div className="card p-4 text-sm bg-accent-soft/40">AI suggestions come with the Pro plan. Contact the administrator to upgrade. Manual change below works on every plan.</div>
+        : !hasKey && <div className="card p-4 text-sm bg-accent-soft/40">AI suggestions need your own AI key. <Link to="/settings#ai" className="font-bold text-accent underline">Add it in Settings</Link>. Manual change below works without AI.</div>}
       <div className="flex gap-2 flex-wrap">
         <button className="btn-primary" onClick={preview} disabled={scanning || !ai}><Search className="w-4 h-4" /> {scanning ? "Scanning…" : "Preview Changes"}</button>
         {changes && changes.length > 0 && <button className="btn-primary" onClick={apply} disabled={action.isPending}><Wrench className="w-4 h-4" /> Apply changes</button>}

@@ -1,5 +1,5 @@
 // AI Data Cleanup — suggests one correct spelling for District / Vakil variants.
-// Advocate only. Uses the advocate's OWN AI key.
+// Advocate only, Pro plan only. Uses the advocate's OWN AI key.
 import { cors, json, loadAI, whoIsCalling } from "../_shared/common.ts";
 import { AIError, chat, parseJSON, type Provider } from "../_shared/ai.ts";
 
@@ -45,8 +45,10 @@ VALUES (${values.length}): ${JSON.stringify(values)}`;
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
-    const { role, owner } = await whoIsCalling(req);
+    const { db, role, owner } = await whoIsCalling(req);
     if (role !== "advocate" || !owner) return json({ error: "Only advocate" }, 403);
+    const { data: plan } = await db.rpc("my_plan");
+    if (plan !== "pro") return json({ error: "AI Data Cleanup is available on the Pro plan. Contact the administrator to upgrade." }, 403);
     const ai = await loadAI(owner);
     if (!ai) return json({ error: "NO_KEY" }, 400);
 

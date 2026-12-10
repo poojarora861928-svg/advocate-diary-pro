@@ -395,3 +395,9 @@ grant execute on function public.bulk_apply(jsonb) to authenticated;
 grant execute on function public.import_cases(jsonb, uuid) to authenticated;
 grant execute on function public.purge_old_trash() to authenticated;
 grant execute on function public.admin_advocates() to authenticated;
+
+-- ---------- 7. Plans (added) ----------
+-- normal: diary, clerk, Excel import.  pro: + Ask AI + AI Data Cleanup (checked in the server functions too)
+-- alter table public.profiles add column plan text not null default 'normal' check (plan in ('normal','pro'));
+-- alter table public.pending_accounts add column plan text not null default 'normal' check (plan in ('normal','pro'));
+-- my_plan(): plan of the advocate the logged-in user works for. make_profile() copies plan; admin_advocates() returns plan.

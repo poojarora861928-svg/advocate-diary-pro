@@ -7,7 +7,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/pages/Login";
 
-type Item = { to: string; label: string; icon: typeof Home; advocate?: boolean };
+type Item = { to: string; label: string; icon: typeof Home; advocate?: boolean; pro?: boolean };
 
 const MAIN: Item[] = [
   { to: "/", label: "Home", icon: Home },
@@ -15,7 +15,7 @@ const MAIN: Item[] = [
   { to: "/by-date", label: "By Date", icon: CalendarDays },
   { to: "/reserved", label: "Reserved", icon: Hourglass },
   { to: "/search", label: "Search", icon: Search },
-  { to: "/ai", label: "Ask AI", icon: Sparkles },
+  { to: "/ai", label: "Ask AI", icon: Sparkles, pro: true },
 ];
 const MORE: Item[] = [
   { to: "/add", label: "Add Case", icon: PlusCircle, advocate: true },
@@ -27,7 +27,7 @@ const MORE: Item[] = [
   { to: "/trash", label: "Trash", icon: Trash2, advocate: true },
   { to: "/settings", label: "Settings", icon: Settings, advocate: true },
 ];
-const MOBILE_TABS: Item[] = [MAIN[0], MAIN[1], MAIN[2], MAIN[5]];
+
 
 function Initials({ name }: { name: string }) {
   const t = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "A";
@@ -35,14 +35,16 @@ function Initials({ name }: { name: string }) {
 }
 
 export default function Layout() {
-  const { role, profile, owner, signOut } = useAuth();
+  const { role, profile, owner, isPro, signOut } = useAuth();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const isAdmin = role === "admin";
   const more = MORE.filter((i) => !i.advocate || role === "advocate");
-  const main = isAdmin ? [{ to: "/admin", label: "Advocates", icon: Users }] : MAIN;
+  const mainAll = MAIN.filter((i) => !i.pro || isPro);
+  const main = isAdmin ? [{ to: "/admin", label: "Advocates", icon: Users }] : mainAll;
+  const MOBILE_TABS: Item[] = [MAIN[0], MAIN[1], MAIN[2], isPro ? MAIN[5] : MAIN[4]];
   const who = isAdmin ? "Administrator" : owner?.name || owner?.email || "";
 
   useEffect(() => { setMoreOpen(false); setSheet(false); }, [pathname]);
@@ -118,7 +120,7 @@ export default function Layout() {
               <button className="btn-ghost p-2" onClick={() => setSheet(false)}><X className="w-5 h-5" /></button>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {[...MAIN.slice(3), ...more].map((i) => (
+              {[...mainAll.filter((i) => !MOBILE_TABS.includes(i) && i.to !== "/"), ...more].map((i) => (
                 <Link key={i.to} to={i.to} className={`flex flex-col items-center gap-2 p-3 rounded-2xl text-xs font-semibold text-center ${pathname === i.to ? "bg-primary-soft text-primary" : "bg-muted text-ink"}`}>
                   <i.icon className="w-5 h-5" /> {i.label}
                 </Link>

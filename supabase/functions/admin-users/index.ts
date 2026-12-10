@@ -37,6 +37,7 @@ Deno.serve(async (req) => {
         email, role: "advocate", owner_id: null,
         name: String(body.name || "").trim(), firm_name: String(body.firm_name || "").trim(), phone: String(body.phone || "").trim(),
         must_change_password: true,
+        plan: body.plan === "pro" ? "pro" : "normal",
       });
       const { error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
       if (error) {
@@ -70,6 +71,7 @@ Deno.serve(async (req) => {
     if (action === "update") {
       await admin.from("profiles").update({
         name: String(body.name || "").trim(), firm_name: String(body.firm_name || "").trim(), phone: String(body.phone || "").trim(),
+        ...(body.plan === "pro" || body.plan === "normal" ? { plan: body.plan } : {}),
       }).eq("id", id);
       return json({ ok: true });
     }

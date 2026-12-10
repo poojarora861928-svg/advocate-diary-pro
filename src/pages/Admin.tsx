@@ -12,7 +12,29 @@ import { toast } from "sonner";
 
 export interface Advocate {
   id: string; email: string; name: string; firm_name: string; phone: string; active: boolean;
-  created_at: string; cases: number; has_clerk: boolean; ai_provider: string | null; last_sign_in: string | null;
+  created_at: string; cases: number; has_clerk: boolean; ai_provider: string | null; last_sign_in: string | null; plan: "normal" | "pro";
+}
+
+/** Pro / Normal picker used when creating and editing an advocate. */
+function PlanPicker({ value, onChange }: { value: "normal" | "pro"; onChange: (v: "normal" | "pro") => void }) {
+  const opts = [
+    { v: "normal" as const, title: "Normal", sub: "Diary, clerk, Excel import" },
+    { v: "pro" as const, title: "Pro", sub: "Normal + Ask AI + AI Data Cleanup" },
+  ];
+  return (
+    <div className="space-y-1.5">
+      <span className="label">Plan *</span>
+      <div className="grid grid-cols-2 gap-2">
+        {opts.map((o) => (
+          <button key={o.v} type="button" onClick={() => onChange(o.v)}
+            className={`text-left p-3 rounded-xl border-2 transition ${value === o.v ? (o.v === "pro" ? "border-accent bg-accent-soft/60" : "border-primary bg-primary-soft/50") : "border-transparent bg-muted"}`}>
+            <p className="font-bold text-ink text-sm">{o.title}</p>
+            <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">{o.sub}</p>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const strongPassword = () => {
@@ -51,7 +73,8 @@ export default function Admin() {
   const confirm = useConfirm();
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", firm_name: "", password: strongPassword() });
+  const blank = () => ({ name: "", email: "", phone: "", firm_name: "", password: strongPassword(), plan: "normal" as "normal" | "pro" });
+  const [form, setForm] = useState(blank);
   const [done, setDone] = useState<{ email: string; password: string } | null>(null);
   const [editing, setEditing] = useState<Advocate | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -74,7 +97,7 @@ export default function Admin() {
       await callFn("admin-users", { action: "create", ...form });
       setDone({ email: form.email.trim().toLowerCase(), password: form.password });
       setCreating(false);
-      setForm({ name: "", email: "", phone: "", firm_name: "", password: strongPassword() });
+      setForm(blank());
       refresh();
     } catch (err) { toast.error((err as Error).message); }
     setBusy(false);
@@ -109,7 +132,7 @@ export default function Admin() {
   async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    if (await act(editing, "update", { name: editing.name, firm_name: editing.firm_name, phone: editing.phone })) { toast.success("Saved"); setEditing(null); }
+    if (await act(editing, "update", { name: editing.name, firm_name: editing.firm_name, phone: editing.phone, plan: editing.plan })) { toast.success("Saved"); setEditing(null); }
   }
 
   if (isLoading) return <Loading />;
@@ -119,7 +142,7 @@ export default function Admin() {
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-3 flex-wrap">
-        <div><h1 className="page-title">Advocates</h1><p className="page-sub">{list.length} account(s) · {activeCount} switched on</p></div>
+        <div><h1 className="page-title">Advocates</h1><p className="page-sub">{list.length} account(s) · {activeCount} switched on · {list.filter((a) => a.plan === "pro").length} Pro</p></div>
         <button className="btn-accent py-2.5" onClick={() => setCreating(true)}><UserPlus className="w-4 h-4" /> New advocate</button>
       </div>
 
@@ -142,13 +165,14 @@ export default function Admin() {
                 <button className="btn-ghost p-1.5" onClick={() => setMenu(menu === a.id ? null : a.id)}><MoreVertical className="w-4 h-4" /></button>
                 {menu === a.id && (
                   <div className="absolute right-4 top-12 z-10 card shadow-lift p-1.5 w-52 grid">
-                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => { setEditing(a); setMenu(null); }}><Pencil className="w-4 h-4" /> Edit details</button>
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => { setEditing(a); setMenu(null); }}><Pencil className="w-4 h-4" /> Edit details / plan</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => resetPwd(a)}><KeyRound className="w-4 h-4" /> Reset password</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm text-destructive" onClick={() => { setMenu(null); del(a); }}><Trash2 className="w-4 h-4" /> Delete account</button>
                   </div>
                 )}
               </div>
               <div className="flex flex-wrap gap-1.5 mt-4">
+                <span className={`chip ${a.plan === "pro" ? "bg-accent text-white" : "bg-ink/80 text-white"}`}>{a.plan === "pro" ? "PRO" : "NORMAL"}</span>
                 <span className={`chip ${a.active ? "bg-emerald-50 text-emerald-700" : "bg-muted text-muted-foreground"}`}>{a.active ? "On" : "Off"}</span>
                 <span className="chip bg-muted text-ink">{a.cases} cases</span>
                 <span className="chip bg-muted text-ink">{a.has_clerk ? "Clerk on" : "No clerk"}</span>
@@ -171,6 +195,7 @@ export default function Admin() {
             <label className="block space-y-1.5"><span className="label">Email (their login) *</span><input className="input" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
             <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
             <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={form.firm_name} onChange={(e) => setForm({ ...form, firm_name: e.target.value })} /></label>
+            <PlanPicker value={form.plan} onChange={(plan) => setForm({ ...form, plan })} />
             <label className="block space-y-1.5"><span className="label">Temporary password</span>
               <div className="flex gap-2"><input className="input font-mono" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
                 <button type="button" className="btn-outline shrink-0" onClick={() => setForm({ ...form, password: strongPassword() })}>New</button></div>
@@ -187,6 +212,7 @@ export default function Admin() {
             <label className="block space-y-1.5"><span className="label">Name</span><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
             <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} /></label>
             <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={editing.firm_name} onChange={(e) => setEditing({ ...editing, firm_name: e.target.value })} /></label>
+            <PlanPicker value={editing.plan} onChange={(plan) => setEditing({ ...editing, plan })} />
             <button className="btn-primary w-full py-3">Save</button>
           </form>
         </Modal>

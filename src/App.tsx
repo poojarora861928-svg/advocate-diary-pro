@@ -30,6 +30,10 @@ function AdvocateOnly({ children }: { children: JSX.Element }) {
   return useAuth().role === "advocate" ? children : <Navigate to="/" replace />;
 }
 
+function ProOnly({ children }: { children: JSX.Element }) {
+  return useAuth().isPro ? children : <Navigate to="/" replace />;
+}
+
 function Gate() {
   const { loading, session, role, profile } = useAuth();
   if (loading) return <Loading />;
@@ -59,7 +63,7 @@ function Gate() {
           <Route path="/declared" element={<StatusPage key="d" status="declared" />} />
           <Route path="/missing" element={<StatusPage key="m" status="missing" />} />
           <Route path="/search" element={<SearchPage />} />
-          <Route path="/ai" element={<AIAssistant />} />
+          <Route path="/ai" element={<ProOnly><AIAssistant /></ProOnly>} />
           <Route path="/add" element={<AdvocateOnly><AddCase /></AdvocateOnly>} />
           <Route path="/import" element={<AdvocateOnly><ImportPage /></AdvocateOnly>} />
           <Route path="/trash" element={<AdvocateOnly><Trash /></AdvocateOnly>} />

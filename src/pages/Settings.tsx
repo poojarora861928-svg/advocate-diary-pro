@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { Download, KeyRound, LogOut, Save, Sparkles, UserRound, Users, Lock } from "lucide-react";
+import { KeyRound, LogOut, Save, Sparkles, UserRound, Users, Lock } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { callFn, useAuth } from "@/lib/auth";
-import { useCases } from "@/lib/hooks";
 import { useConfirm } from "@/lib/confirm";
-import { exportCases } from "@/lib/excel";
 import AISetup from "@/components/AISetup";
 import { PasswordForm } from "./ChangePassword";
 import { toast } from "sonner";
@@ -22,8 +20,7 @@ function Section({ id, icon: Icon, title, sub, children }: { id?: string; icon: 
 }
 
 export default function Settings() {
-  const { profile, reload, signOut } = useAuth();
-  const { data: cases = [] } = useCases();
+  const { profile, reload, signOut, isPro } = useAuth();
   const confirm = useConfirm();
   const [p, setP] = useState({ name: "", firm_name: "", phone: "" });
   const [clerkPwd, setClerkPwd] = useState("");
@@ -64,9 +61,11 @@ export default function Settings() {
     <div className="space-y-5 max-w-3xl">
       <div><h1 className="page-title">Settings</h1><p className="page-sub">{profile?.email}</p></div>
 
-      <Section id="ai" icon={Sparkles} title="AI features" sub="Use your own AI key for Ask AI, smart Excel import and Data Cleanup.">
+      <Section id="ai" icon={Sparkles} title="AI features" sub={isPro ? "Use your own AI key for Ask AI, smart Excel import and AI Data Cleanup." : "Use your own AI key for smart Excel import."}>
         <AISetup />
       </Section>
+
+      {!isPro && <p className="text-xs text-muted-foreground -mt-2 px-1">Your plan: Normal. Ask AI and AI Data Cleanup come with the Pro plan. Contact the administrator to upgrade.</p>}
 
       <Section icon={UserRound} title="Your details" sub="Shown at the top of printed cause lists.">
         <div className="grid sm:grid-cols-2 gap-3">
@@ -87,10 +86,6 @@ export default function Settings() {
           <button className="btn-primary shrink-0" onClick={setClerk} disabled={busy === "clerk" || clerkPwd.length < 8}><KeyRound className="w-4 h-4" /> {hasClerk ? "Change" : "Turn on"}</button>
         </div>
         {hasClerk && <button className="btn-ghost btn-sm text-destructive mt-3" onClick={removeClerk} disabled={busy === "clerk"}>Turn off clerk login</button>}
-      </Section>
-
-      <Section icon={Download} title="Backup" sub="Download all your cases as an Excel file. You can import it back later without losing past dates.">
-        <button className="btn-outline" onClick={() => exportCases(cases)} disabled={!cases.length}><Download className="w-4 h-4" /> Download backup ({cases.length} cases)</button>
       </Section>
 
       <Section icon={Lock} title="Your password">

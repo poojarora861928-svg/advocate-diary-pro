@@ -15,7 +15,7 @@ function greeting() {
 
 export default function Dashboard() {
   const { data: all = [], isLoading } = useCases();
-  const { role, owner, ai } = useAuth();
+  const { role, owner, ai, isPro } = useAuth();
   const [f, setF] = useState(emptyFilters);
   if (isLoading) return <Loading />;
   const today = todayIST();
@@ -71,7 +71,7 @@ export default function Dashboard() {
       {isAdv && !ai && all.length > 0 && (
         <Link to="/settings#ai" className="card p-4 flex items-center gap-3 bg-accent-soft/50 border-accent/20">
           <Sparkles className="w-5 h-5 text-accent" />
-          <p className="text-sm flex-1"><b>Turn on AI features:</b> add your own AI key in Settings to use Ask AI, smart import and Data Cleanup.</p>
+          <p className="text-sm flex-1"><b>Turn on AI features:</b> add your own AI key in Settings to use {isPro ? "Ask AI, smart import and AI Data Cleanup" : "smart Excel import"}.</p>
           <ArrowRight className="w-4 h-4 text-accent" />
         </Link>
       )}

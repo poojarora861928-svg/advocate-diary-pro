@@ -7,6 +7,8 @@ Deno.serve(async (req) => {
   try {
     const { db, role, owner } = await whoIsCalling(req);
     if ((role !== "advocate" && role !== "clerk") || !owner) return json({ error: "Not allowed" }, 403);
+    const { data: plan } = await db.rpc("my_plan");
+    if (plan !== "pro") return json({ error: "Ask AI is available on the Pro plan. Contact the administrator to upgrade." }, 403);
     const ai = await loadAI(owner);
     if (!ai) return json({ error: "NO_KEY" }, 400);
 

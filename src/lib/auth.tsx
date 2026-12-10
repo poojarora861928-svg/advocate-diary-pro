@@ -14,6 +14,7 @@ export interface Profile {
   firm_name: string;
   phone: string;
   must_change_password: boolean;
+  plan: "normal" | "pro";
 }
 
 export interface AISettings { provider: string; model: string; key_hint: string }
@@ -25,6 +26,7 @@ interface AuthState {
   profile: Profile | null;      // the logged-in account
   owner: Profile | null;        // the advocate whose diary this is (same as profile for advocate)
   ai: AISettings | null;        // the advocate's AI provider (null = no key yet)
+  isPro: boolean;               // Pro plan: Ask AI + AI Data Cleanup
   reload: () => Promise<void>;
   signOut: (everywhere?: boolean) => Promise<void>;
 }
@@ -121,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session, signOut]);
 
   return (
-    <Ctx.Provider value={{ loading, session, role, profile, owner, ai, reload, signOut }}>
+    <Ctx.Provider value={{ loading, session, role, profile, owner, ai, isPro: owner?.plan === "pro", reload, signOut }}>
       {children}
     </Ctx.Provider>
   );

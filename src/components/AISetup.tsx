@@ -56,7 +56,7 @@ export default function AISetup() {
   }
 
   async function remove() {
-    if (!(await confirm({ title: "Remove your AI key?", message: "Ask AI, smart import and Data Cleanup will stop working until you add a key again.", confirmText: "Remove", danger: true }))) return;
+    if (!(await confirm({ title: "Remove your AI key?", message: "AI features will stop working until you add a key again.", confirmText: "Remove", danger: true }))) return;
     try { await callFn("ai-key", { action: "remove" }); await reload(); setEditing(true); setPick(""); toast.success("AI key removed"); }
     catch (e) { toast.error((e as Error).message); }
   }
