@@ -69,9 +69,33 @@ Deno.serve(async (req) => {
     }
 
     if (action === "update") {
+      const newEmail = String(body.email || target.email).trim().toLowerCase();
+      const password = String(body.password || "");
+      if (!emailOk(newEmail) || newEmail.endsWith("@clerk.advocatediarypro.app")) return json({ error: "Enter a valid email." }, 400);
+      if (password && password.length < 8) return json({ error: "Use at least 8 characters for the password." }, 400);
+
+      if (newEmail !== target.email) {
+        const { data: taken } = await admin.from("profiles").select("id").eq("email", newEmail).maybeSingle();
+        if (taken) return json({ error: "An account with this email already exists." }, 400);
+        const { error } = await admin.auth.admin.updateUserById(id, { email: newEmail, email_confirm: true });
+        if (error) return json({ error: /already/i.test(error.message) ? "An account with this email already exists." : error.message }, 400);
+        // the clerk signs in with the advocate's email, so move the clerk login too
+        const { data: clerk } = await admin.from("profiles").select("id").eq("owner_id", id).eq("role", "clerk");
+        const clerkEmail = await clerkEmailFor(newEmail);
+        for (const c of clerk || []) {
+          await admin.auth.admin.updateUserById(c.id, { email: clerkEmail, email_confirm: true });
+          await admin.from("profiles").update({ email: clerkEmail }).eq("id", c.id);
+        }
+      }
+      if (password) {
+        const { error } = await admin.auth.admin.updateUserById(id, { password });
+        if (error) throw error;
+      }
       await admin.from("profiles").update({
+        email: newEmail,
         name: String(body.name || "").trim(), firm_name: String(body.firm_name || "").trim(), phone: String(body.phone || "").trim(),
         ...(body.plan === "pro" || body.plan === "normal" ? { plan: body.plan } : {}),
+        ...(password ? { must_change_password: true } : {}),
       }).eq("id", id);
       return json({ ok: true });
     }

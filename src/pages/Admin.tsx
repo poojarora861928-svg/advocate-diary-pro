@@ -68,6 +68,35 @@ function Credentials({ email, password }: { email: string; password: string }) {
   );
 }
 
+type FormData = { name: string; email: string; phone: string; firm_name: string; password: string; plan: "normal" | "pro" };
+
+/** The same form for "New advocate" and "Edit advocate". */
+function AdvocateForm({ value, onChange, onSubmit, busy, editing }: {
+  value: FormData; onChange: (v: FormData) => void; onSubmit: (e: React.FormEvent) => void; busy: boolean; editing?: { email: string };
+}) {
+  const set = (k: keyof FormData, v: string) => onChange({ ...value, [k]: v });
+  const emailChanged = editing && value.email.trim().toLowerCase() !== editing.email;
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <label className="block space-y-1.5"><span className="label">Name *</span><input className="input" required value={value.name} onChange={(e) => set("name", e.target.value)} /></label>
+      <label className="block space-y-1.5"><span className="label">Email (their login) *</span><input className="input" type="email" required value={value.email} onChange={(e) => set("email", e.target.value)} /></label>
+      {emailChanged && <p className="text-xs text-accent font-semibold -mt-1">They (and their clerk) will sign in with this new email from now on.</p>}
+      <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={value.phone} onChange={(e) => set("phone", e.target.value)} /></label>
+      <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={value.firm_name} onChange={(e) => set("firm_name", e.target.value)} /></label>
+      <PlanPicker value={value.plan} onChange={(plan) => onChange({ ...value, plan })} />
+      <label className="block space-y-1.5"><span className="label">{editing ? "New temporary password (leave empty to keep current)" : "Temporary password"}</span>
+        <div className="flex gap-2">
+          <input className="input font-mono" placeholder={editing ? "Keep current password" : ""} value={value.password} onChange={(e) => set("password", e.target.value)} />
+          <button type="button" className="btn-outline shrink-0" onClick={() => set("password", strongPassword())}>New</button>
+        </div>
+      </label>
+      <button className="btn-primary w-full py-3" disabled={busy || (!editing && value.password.length < 8) || (!!value.password && value.password.length < 8)}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : editing ? <Pencil className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />} {editing ? "Save changes" : "Create account"}
+      </button>
+    </form>
+  );
+}
+
 export default function Admin() {
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -77,6 +106,7 @@ export default function Admin() {
   const [form, setForm] = useState(blank);
   const [done, setDone] = useState<{ email: string; password: string } | null>(null);
   const [editing, setEditing] = useState<Advocate | null>(null);
+  const [editForm, setEditForm] = useState<FormData>(blank());
   const [menu, setMenu] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -129,10 +159,22 @@ export default function Admin() {
     if (await act(a, "delete")) toast.success("Deleted");
   }
 
+  function openEdit(a: Advocate) {
+    setMenu(null);
+    setEditing(a);
+    setEditForm({ name: a.name, email: a.email, phone: a.phone, firm_name: a.firm_name, plan: a.plan, password: "" });
+  }
+
   async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    if (await act(editing, "update", { name: editing.name, firm_name: editing.firm_name, phone: editing.phone, plan: editing.plan })) { toast.success("Saved"); setEditing(null); }
+    setBusy(true);
+    const ok = await act(editing, "update", { ...editForm });
+    setBusy(false);
+    if (!ok) return;
+    toast.success("Saved");
+    if (editForm.password) setDone({ email: editForm.email.trim().toLowerCase(), password: editForm.password });
+    setEditing(null);
   }
 
   if (isLoading) return <Loading />;
@@ -157,15 +199,15 @@ export default function Admin() {
             <div key={a.id} className={`card p-5 relative ${a.active ? "" : "opacity-60"}`}>
               <div className="flex items-start gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-primary-soft text-primary font-extrabold flex items-center justify-center">{(a.name || a.email)[0]?.toUpperCase()}</div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-ink truncate">{a.name || "—"}</p>
+                <button type="button" className="flex-1 min-w-0 text-left" onClick={() => openEdit(a)} title="Edit">
+                  <p className="font-bold text-ink truncate hover:text-primary">{a.name || "—"} <Pencil className="inline w-3 h-3 text-muted-foreground" /></p>
                   <p className="text-xs text-muted-foreground truncate">{a.email}</p>
                   {a.firm_name && <p className="text-xs text-muted-foreground truncate">{a.firm_name}</p>}
-                </div>
+                </button>
                 <button className="btn-ghost p-1.5" onClick={() => setMenu(menu === a.id ? null : a.id)}><MoreVertical className="w-4 h-4" /></button>
                 {menu === a.id && (
                   <div className="absolute right-4 top-12 z-10 card shadow-lift p-1.5 w-52 grid">
-                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => { setEditing(a); setMenu(null); }}><Pencil className="w-4 h-4" /> Edit details / plan</button>
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => openEdit(a)}><Pencil className="w-4 h-4" /> Edit advocate</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => resetPwd(a)}><KeyRound className="w-4 h-4" /> Reset password</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm text-destructive" onClick={() => { setMenu(null); del(a); }}><Trash2 className="w-4 h-4" /> Delete account</button>
                   </div>
@@ -190,31 +232,13 @@ export default function Admin() {
 
       {creating && (
         <Modal title="New advocate" onClose={() => setCreating(false)}>
-          <form onSubmit={create} className="space-y-3">
-            <label className="block space-y-1.5"><span className="label">Name *</span><input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-            <label className="block space-y-1.5"><span className="label">Email (their login) *</span><input className="input" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-            <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-            <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={form.firm_name} onChange={(e) => setForm({ ...form, firm_name: e.target.value })} /></label>
-            <PlanPicker value={form.plan} onChange={(plan) => setForm({ ...form, plan })} />
-            <label className="block space-y-1.5"><span className="label">Temporary password</span>
-              <div className="flex gap-2"><input className="input font-mono" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-                <button type="button" className="btn-outline shrink-0" onClick={() => setForm({ ...form, password: strongPassword() })}>New</button></div>
-            </label>
-            <button className="btn-primary w-full py-3" disabled={busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} Create account</button>
-          </form>
+          <AdvocateForm value={form} onChange={setForm} onSubmit={create} busy={busy} />
         </Modal>
       )}
       {done && <Modal title="Login details" onClose={() => setDone(null)}><Credentials {...done} /></Modal>}
       {editing && (
-        <Modal title="Edit advocate" onClose={() => setEditing(null)}>
-          <form onSubmit={saveEdit} className="space-y-3">
-            <p className="text-xs text-muted-foreground">{editing.email}</p>
-            <label className="block space-y-1.5"><span className="label">Name</span><input className="input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-            <label className="block space-y-1.5"><span className="label">Mobile</span><input className="input" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} /></label>
-            <label className="block space-y-1.5"><span className="label">Firm / chamber</span><input className="input" value={editing.firm_name} onChange={(e) => setEditing({ ...editing, firm_name: e.target.value })} /></label>
-            <PlanPicker value={editing.plan} onChange={(plan) => setEditing({ ...editing, plan })} />
-            <button className="btn-primary w-full py-3">Save</button>
-          </form>
+        <Modal title={`Edit ${editing.name || "advocate"}`} onClose={() => setEditing(null)}>
+          <AdvocateForm value={editForm} onChange={setEditForm} onSubmit={saveEdit} busy={busy} editing={editing} />
         </Modal>
       )}
     </div>
