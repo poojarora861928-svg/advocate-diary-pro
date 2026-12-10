@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, KeyRound, Loader2, MoreVertical, Pencil, Power, Search, Trash2, UserPlus, X } from "lucide-react";
+import { Copy, Download, Eye, KeyRound, MessageCircle, RotateCcw, Send, Loader2, MoreVertical, Pencil, Power, Search, Trash2, UserPlus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { callFn } from "@/lib/auth";
 import { useConfirm } from "@/lib/confirm";
@@ -12,7 +12,7 @@ import { toast } from "sonner";
 
 export interface Advocate {
   id: string; email: string; name: string; firm_name: string; phone: string; active: boolean;
-  created_at: string; cases: number; has_clerk: boolean; ai_provider: string | null; last_sign_in: string | null; plan: "normal" | "pro";
+  created_at: string; cases: number; has_clerk: boolean; ai_provider: string | null; last_sign_in: string | null; plan: "normal" | "pro"; deleted_at: string | null;
 }
 
 /** Pro / Normal picker used when creating and editing an advocate. */
@@ -57,13 +57,68 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function Credentials({ email, password }: { email: string; password: string }) {
-  const text = `Advocate Diary Pro\nWebsite: ${window.location.origin}\nEmail: ${email}\nTemporary password: ${password}\n(You will be asked to set your own password the first time you sign in.)`;
+const TOOLS = {
+  normal: ["Case diary with hearing dates", "Today's list and cause list by date (print)", "Reserved, decided and missing cases", "Search, history & undo, trash", "Excel import", "Separate clerk login"],
+  pro: ["Everything in Normal", "Ask AI about your cases (Hindi / English)", "Smart AI Excel import", "AI Data Cleanup"],
+};
+
+/** The login message the admin sends to an advocate. */
+export function loginMessage(a: { name: string; email: string; plan: "normal" | "pro" }, password?: string) {
+  const tools = a.plan === "pro" ? TOOLS.pro : TOOLS.normal;
+  return [
+    `Namaste ${a.name || ""}`.trim() + ",",
+    "",
+    "Your Advocate Diary Pro account:",
+    `Website: ${window.location.origin}`,
+    `Email (login ID): ${a.email}`,
+    password ? `Temporary password: ${password}` : "Password: the one you set (ask me if you forgot it)",
+    password ? "You will be asked to set your own password the first time you sign in." : "",
+    "",
+    `Your plan: ${a.plan === "pro" ? "PRO" : "Normal"}`,
+    "Your tools:",
+    ...tools.map((t) => `• ${t}`),
+    "",
+    "Clerk login: set a clerk password in Settings. Your clerk signs in on the Clerk tab with your email and that clerk password.",
+  ].filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n");
+}
+
+function MessageBox({ text, phone, note }: { text: string; phone?: string; note?: string }) {
+  const digits = (phone || "").replace(/\D/g, "");
+  const wa = digits ? `https://wa.me/${digits.length === 10 ? "91" + digits : digits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">Send these details to the advocate. The password is shown only now.</p>
-      <pre className="bg-muted rounded-xl p-3 text-xs whitespace-pre-wrap font-mono">{text}</pre>
-      <button className="btn-primary w-full" onClick={() => { navigator.clipboard.writeText(text); toast.success("Copied"); }}>Copy details</button>
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
+      <pre className="bg-muted rounded-xl p-3 text-xs whitespace-pre-wrap font-body max-h-72 overflow-y-auto">{text}</pre>
+      <div className="grid grid-cols-2 gap-2">
+        <button className="btn-outline" onClick={() => { navigator.clipboard.writeText(text); toast.success("Copied"); }}><Copy className="w-4 h-4" /> Copy</button>
+        <a className="btn-primary" href={wa} target="_blank" rel="noopener noreferrer"><Send className="w-4 h-4" /> WhatsApp</a>
+      </div>
+      <p className="text-[11px] text-muted-foreground">WhatsApp opens with the message ready. Nothing is sent until you press send there.</p>
+    </div>
+  );
+}
+
+function Credentials({ adv, password }: { adv: { name: string; email: string; plan: "normal" | "pro"; phone?: string }; password: string }) {
+  return <MessageBox text={loginMessage(adv, password)} phone={adv.phone} note="Send this to the advocate. The temporary password is shown only now." />;
+}
+
+/** Generate the login message any time, optionally with a new temporary password. */
+function LoginMessage({ adv, onReset }: { adv: Advocate; onReset: (pwd: string) => Promise<boolean> }) {
+  const [pwd, setPwd] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="space-y-4">
+      <MessageBox text={loginMessage(adv, pwd || undefined)} phone={adv.phone} />
+      {!pwd && (
+        <div className="border-t pt-3">
+          <p className="text-xs text-muted-foreground mb-2">Forgot their password? Make a new temporary one and add it to the message. Their old password stops working.</p>
+          <button className="btn-outline btn-sm" disabled={busy} onClick={async () => {
+            const p = strongPassword(); setBusy(true);
+            if (await onReset(p)) setPwd(p);
+            setBusy(false);
+          }}><KeyRound className="w-3.5 h-3.5" /> Add a new password to the message</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -104,7 +159,8 @@ export default function Admin() {
   const [creating, setCreating] = useState(false);
   const blank = () => ({ name: "", email: "", phone: "", firm_name: "", password: strongPassword(), plan: "normal" as "normal" | "pro" });
   const [form, setForm] = useState(blank);
-  const [done, setDone] = useState<{ email: string; password: string } | null>(null);
+  const [done, setDone] = useState<{ adv: { name: string; email: string; plan: "normal" | "pro"; phone?: string }; password: string } | null>(null);
+  const [msgFor, setMsgFor] = useState<Advocate | null>(null);
   const [editing, setEditing] = useState<Advocate | null>(null);
   const [editForm, setEditForm] = useState<FormData>(blank());
   const [menu, setMenu] = useState<string | null>(null);
@@ -119,13 +175,14 @@ export default function Admin() {
     },
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["advocates"] });
+  useEffect(() => { callFn("admin-users", { action: "purge" }).catch(() => undefined); }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
       await callFn("admin-users", { action: "create", ...form });
-      setDone({ email: form.email.trim().toLowerCase(), password: form.password });
+      setDone({ adv: { name: form.name, email: form.email.trim().toLowerCase(), plan: form.plan, phone: form.phone }, password: form.password });
       setCreating(false);
       setForm(blank());
       refresh();
@@ -165,13 +222,16 @@ export default function Admin() {
   async function resetPwd(a: Advocate) {
     if (!(await confirm({ title: `Reset password for ${a.name || a.email}?`, message: "A new temporary password will be made. They must set their own password when they next sign in." }))) return;
     const password = strongPassword();
-    if (await act(a, "reset_password", { password })) setDone({ email: a.email, password });
+    if (await act(a, "reset_password", { password })) setDone({ adv: a, password });
   }
 
   async function del(a: Advocate) {
-    if (!(await confirm({ title: `Delete ${a.name || a.email} for ever?`, message: `This permanently deletes the account, their clerk login and all ${a.cases} case(s). This cannot be undone.\n\nTip: "Switch off" keeps their data instead.`, confirmText: "Delete for ever", danger: true }))) return;
-    if (!(await confirm({ title: "Are you completely sure?", message: `${a.email} and all their data will be gone permanently.`, confirmText: "Yes, delete", danger: true }))) return;
-    if (await act(a, "delete")) toast.success("Deleted");
+    if (!(await confirm({ title: `Delete ${a.name || a.email}?`, message: `They and their clerk lose access at once. Their account and all ${a.cases} case(s) are kept for 30 days, and you can restore them from "Deleted accounts" during that time. After 30 days everything is removed for good.`, confirmText: "Delete", danger: true }))) return;
+    if (await act(a, "delete")) toast.success("Deleted. Kept for 30 days.");
+  }
+
+  async function restoreAccount(a: Advocate) {
+    if (await act(a, "restore")) toast.success(`${a.name || a.email} restored`);
   }
 
   function openEdit(a: Advocate) {
@@ -188,18 +248,21 @@ export default function Admin() {
     setBusy(false);
     if (!ok) return;
     toast.success("Saved");
-    if (editForm.password) setDone({ email: editForm.email.trim().toLowerCase(), password: editForm.password });
+    if (editForm.password) setDone({ adv: { name: editForm.name, email: editForm.email.trim().toLowerCase(), plan: editForm.plan, phone: editForm.phone }, password: editForm.password });
     setEditing(null);
   }
 
   if (isLoading) return <Loading />;
-  const shown = list.filter((a) => !q || `${a.name} ${a.email} ${a.firm_name} ${a.phone}`.toLowerCase().includes(q.toLowerCase()));
-  const activeCount = list.filter((a) => a.active).length;
+  const live = list.filter((a) => !a.deleted_at);
+  const deleted = list.filter((a) => a.deleted_at);
+  const shown = live.filter((a) => !q || `${a.name} ${a.email} ${a.firm_name} ${a.phone}`.toLowerCase().includes(q.toLowerCase()));
+  const daysLeft = (d: string) => Math.max(0, 30 - Math.floor((Date.now() - new Date(d).getTime()) / 86400000));
+  const activeCount = live.filter((a) => a.active).length;
 
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-3 flex-wrap">
-        <div><h1 className="page-title">Advocates</h1><p className="page-sub">{list.length} account(s) · {activeCount} switched on · {list.filter((a) => a.plan === "pro").length} Pro</p></div>
+        <div><h1 className="page-title">Advocates</h1><p className="page-sub">{live.length} account(s) · {activeCount} switched on · {live.filter((a) => a.plan === "pro").length} Pro</p></div>
         <button className="btn-accent py-2.5" onClick={() => setCreating(true)}><UserPlus className="w-4 h-4" /> New advocate</button>
       </div>
 
@@ -208,7 +271,7 @@ export default function Admin() {
         <input className="input pl-10" placeholder="Search name, email, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      {shown.length === 0 ? <div className="card py-16 text-center text-muted-foreground">{list.length ? "No match" : "No advocates yet. Tap “New advocate” to create the first account."}</div> : (
+      {shown.length === 0 ? <div className="card py-16 text-center text-muted-foreground">{live.length ? "No match" : "No advocates yet. Tap “New advocate” to create the first account."}</div> : (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
           {shown.map((a) => (
             <div key={a.id} className={`card p-5 relative ${a.active ? "" : "opacity-60"}`}>
@@ -223,6 +286,7 @@ export default function Admin() {
                 {menu === a.id && (
                   <div className="absolute right-4 top-12 z-10 card shadow-lift p-1.5 w-52 grid">
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => openEdit(a)}><Pencil className="w-4 h-4" /> Edit advocate</button>
+                    <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => { setMenu(null); setMsgFor(a); }}><MessageCircle className="w-4 h-4" /> Login message</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => backup(a)}><Download className="w-4 h-4" /> Download backup</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm" onClick={() => resetPwd(a)}><KeyRound className="w-4 h-4" /> Reset password</button>
                     <button className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-muted text-sm text-destructive" onClick={() => { setMenu(null); del(a); }}><Trash2 className="w-4 h-4" /> Delete account</button>
@@ -239,11 +303,32 @@ export default function Admin() {
               <p className="text-[11px] text-muted-foreground mt-3">{a.phone && `${a.phone} · `}Last sign-in: {a.last_sign_in ? formatDateTime(a.last_sign_in) : "never"}</p>
               <div className="grid grid-cols-2 gap-2 mt-4">
                 <Link to={`/admin/${a.id}`} className="btn-outline btn-sm py-2"><Eye className="w-3.5 h-3.5" /> Open cases</Link>
+                <button className="btn-outline btn-sm py-2 col-span-2 order-last" onClick={() => setMsgFor(a)}><MessageCircle className="w-3.5 h-3.5" /> Login message</button>
                 <button className={`btn-sm py-2 btn ${a.active ? "bg-muted hover:bg-secondary" : "bg-primary text-white"}`} onClick={() => toggle(a)}><Power className="w-3.5 h-3.5" /> {a.active ? "Switch off" : "Switch on"}</button>
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {deleted.length > 0 && (
+        <section className="space-y-3 pt-4">
+          <div><h2 className="text-lg font-extrabold text-ink">Deleted accounts</h2><p className="page-sub">Kept for 30 days after deleting. Restore brings back the account, clerk and all cases.</p></div>
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {deleted.map((a) => (
+              <div key={a.id} className="card p-5 border-dashed border-destructive/30">
+                <p className="font-bold text-ink truncate">{a.name || a.email}</p>
+                <p className="text-xs text-muted-foreground truncate">{a.email} · {a.cases} cases</p>
+                <p className="text-xs font-semibold text-destructive mt-2">Removed for good in {daysLeft(a.deleted_at!)} day(s)</p>
+                <div className="grid grid-cols-3 gap-2 mt-3">
+                  <button className="btn-primary btn-sm py-2" onClick={() => restoreAccount(a)}><RotateCcw className="w-3.5 h-3.5" /> Restore</button>
+                  <Link to={`/admin/${a.id}`} className="btn-outline btn-sm py-2"><Eye className="w-3.5 h-3.5" /> Cases</Link>
+                  <button className="btn-outline btn-sm py-2" onClick={() => backup(a)}><Download className="w-3.5 h-3.5" /> Excel</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {creating && (
@@ -252,6 +337,11 @@ export default function Admin() {
         </Modal>
       )}
       {done && <Modal title="Login details" onClose={() => setDone(null)}><Credentials {...done} /></Modal>}
+      {msgFor && (
+        <Modal title={`Login message for ${msgFor.name || msgFor.email}`} onClose={() => setMsgFor(null)}>
+          <LoginMessage adv={msgFor} onReset={async (password) => { const ok = await act(msgFor, "reset_password", { password }); if (ok) toast.success("New temporary password set"); return ok; }} />
+        </Modal>
+      )}
       {editing && (
         <Modal title={`Edit ${editing.name || "advocate"}`} onClose={() => setEditing(null)}>
           <AdvocateForm value={editForm} onChange={setEditForm} onSubmit={saveEdit} busy={busy} editing={editing} />

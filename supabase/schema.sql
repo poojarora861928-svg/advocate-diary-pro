@@ -401,3 +401,8 @@ grant execute on function public.admin_advocates() to authenticated;
 -- alter table public.profiles add column plan text not null default 'normal' check (plan in ('normal','pro'));
 -- alter table public.pending_accounts add column plan text not null default 'normal' check (plan in ('normal','pro'));
 -- my_plan(): plan of the advocate the logged-in user works for. make_profile() copies plan; admin_advocates() returns plan.
+
+-- ---------- 8. Recovery (added) ----------
+-- case_archive: copy of every case removed for good, kept 30 days (admin can read/restore).
+-- profiles.deleted_at: admin "delete" switches the account off for 30 days; then admin-users "purge" removes it.
+-- admin_restore_trash / admin_restore_archived / admin_restore_version; admin can read case_audit.

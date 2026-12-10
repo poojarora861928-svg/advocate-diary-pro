@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/dates";
 import CaseList from "@/components/CaseList";
 import CaseFilters, { applyFilters, emptyFilters } from "@/components/CaseFilters";
 import Loading from "@/components/Loading";
+import AdminRecovery from "@/components/AdminRecovery";
 
 /** Admin: read-only view of one advocate's diary. */
 export default function AdminCases() {
@@ -64,6 +65,7 @@ export default function AdminCases() {
         <CaseList cases={list} extraCols={[{ title: "Vakil", render: (c) => c.vakil || "—" }, ...(status !== "active" ? [{ title: "Last date", render: (c: (typeof list)[number]) => formatDate(c.nextDate) }] : [])]} />
       )}
       {byStatus.length > 300 && <p className="text-xs text-muted-foreground text-center">Showing first 300. Use search to narrow down.</p>}
+      <AdminRecovery ownerId={id} name={who?.name || who?.email || "advocate"} />
     </div>
   );
 }

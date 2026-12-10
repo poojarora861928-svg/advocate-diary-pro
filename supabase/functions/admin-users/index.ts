@@ -4,6 +4,16 @@ import { adminClient, clerkEmailFor, cors, json, whoIsCalling } from "../_shared
 
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
+/** Remove an advocate, their clerk, cases, history, AI key and backups for good. */
+async function removeForGood(admin: ReturnType<typeof adminClient>, id: string, email: string) {
+  const { data: clerk } = await admin.from("profiles").select("id").eq("owner_id", id).eq("role", "clerk");
+  for (const c of clerk || []) await admin.auth.admin.deleteUser(c.id);
+  await admin.auth.admin.deleteUser(id);
+  await admin.from("case_audit").delete().eq("owner_id", id);
+  await admin.from("case_archive").delete().eq("owner_id", id);
+  await admin.from("pending_accounts").delete().eq("email", await clerkEmailFor(email));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
@@ -46,6 +56,14 @@ Deno.serve(async (req) => {
         throw error;
       }
       return json({ ok: true });
+    }
+
+    // Accounts deleted more than 30 days ago are removed for good (called when the admin page opens)
+    if (action === "purge") {
+      const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+      const { data: old } = await admin.from("profiles").select("id, email").eq("role", "advocate").lt("deleted_at", cutoff);
+      for (const p of old || []) await removeForGood(admin, p.id, p.email);
+      return json({ ok: true, removed: (old || []).length });
     }
 
     const id = String(body.id || "");
@@ -101,14 +119,13 @@ Deno.serve(async (req) => {
     }
 
     if (action === "delete") {
-      // removes the advocate, their clerk, all cases, history and AI key
-      const clerkEmail = await clerkEmailFor(target.email);
-      const { data: clerk } = await admin.from("profiles").select("id").eq("owner_id", id).eq("role", "clerk");
-      for (const c of clerk || []) await admin.auth.admin.deleteUser(c.id);
-      await admin.from("case_audit").delete().eq("owner_id", id);
-      const { error } = await admin.auth.admin.deleteUser(id);
-      if (error) throw error;
-      await admin.from("pending_accounts").delete().eq("email", clerkEmail);
+      // Not removed straight away: switched off and kept 30 days so it can be restored
+      await admin.from("profiles").update({ deleted_at: new Date().toISOString(), active: false }).eq("id", id);
+      return json({ ok: true });
+    }
+
+    if (action === "restore") {
+      await admin.from("profiles").update({ deleted_at: null, active: true }).eq("id", id);
       return json({ ok: true });
     }
 
