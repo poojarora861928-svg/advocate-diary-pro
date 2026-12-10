@@ -18,8 +18,8 @@ export interface Advocate {
 /** Pro / Normal picker used when creating and editing an advocate. */
 function PlanPicker({ value, onChange }: { value: "normal" | "pro"; onChange: (v: "normal" | "pro") => void }) {
   const opts = [
-    { v: "normal" as const, title: "Normal", sub: "Diary, clerk, Excel import" },
-    { v: "pro" as const, title: "Pro", sub: "Normal + Ask AI + AI Data Cleanup" },
+    { v: "normal" as const, title: "Normal", sub: "Diary, clerk, Excel import (no AI)" },
+    { v: "pro" as const, title: "Pro", sub: "Normal + Ask AI, smart AI import, AI cleanup" },
   ];
   return (
     <div className="space-y-1.5">

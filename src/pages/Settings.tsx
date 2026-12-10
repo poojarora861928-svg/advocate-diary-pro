@@ -61,11 +61,13 @@ export default function Settings() {
     <div className="space-y-5 max-w-3xl">
       <div><h1 className="page-title">Settings</h1><p className="page-sub">{profile?.email}</p></div>
 
-      <Section id="ai" icon={Sparkles} title="AI features" sub={isPro ? "Use your own AI key for Ask AI, smart Excel import and AI Data Cleanup." : "Use your own AI key for smart Excel import."}>
+{isPro && (
+      <Section id="ai" icon={Sparkles} title="AI features" sub="Use your own AI key for Ask AI, smart Excel import and AI Data Cleanup.">
         <AISetup />
       </Section>
+      )}
 
-      {!isPro && <p className="text-xs text-muted-foreground -mt-2 px-1">Your plan: Normal. Ask AI and AI Data Cleanup come with the Pro plan. Contact the administrator to upgrade.</p>}
+      {!isPro && <p className="text-xs text-muted-foreground -mt-2 px-1">Your plan: Normal. AI features (Ask AI, smart Excel import, AI Data Cleanup) come with the Pro plan. Contact the administrator to upgrade.</p>}
 
       <Section icon={UserRound} title="Your details" sub="Shown at the top of printed cause lists.">
         <div className="grid sm:grid-cols-2 gap-3">

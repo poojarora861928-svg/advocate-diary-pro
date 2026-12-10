@@ -1,5 +1,5 @@
 // Smart Excel import: the AI looks at the TOP rows of each sheet and works out which column is what.
-// Only a small sample is sent to the AI; the app then converts every row itself and shows a preview.
+// Pro plan only. Only a small sample is sent to the AI; the app then converts every row itself and shows a preview.
 import { cors, json, loadAI, whoIsCalling } from "../_shared/common.ts";
 import { AIError, chat, parseJSON, type Provider } from "../_shared/ai.ts";
 
@@ -23,8 +23,10 @@ const FIELDS = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
-    const { role, owner } = await whoIsCalling(req);
+    const { db, role, owner } = await whoIsCalling(req);
     if (role !== "advocate" || !owner) return json({ error: "Only the advocate can import." }, 403);
+    const { data: plan } = await db.rpc("my_plan");
+    if (plan !== "pro") return json({ error: "Smart AI import is available on the Pro plan." }, 403);
     const ai = await loadAI(owner);
     if (!ai) return json({ error: "NO_KEY" }, 400);
 

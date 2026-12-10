@@ -15,7 +15,8 @@ import { toast } from "sonner";
 type Step = "pick" | "reading" | "map" | "saving" | "done";
 
 export default function ImportPage() {
-  const { ai } = useAuth();
+  const { ai: hasKey, isPro } = useAuth();
+  const ai = isPro && hasKey;
   const { data: existing = [] } = useCases();
   const action = useAction();
   const confirm = useConfirm();
@@ -128,7 +129,8 @@ export default function ImportPage() {
           <Sparkles className={`w-5 h-5 shrink-0 ${ai ? "text-primary" : "text-accent"}`} />
           <p className="text-sm">
             {ai ? <>AI is on. It looks at the first rows of each sheet to work out which column is what. Only those rows are sent to your AI provider; the full file stays here.</>
-              : <>Without an AI key, the app matches columns by their headings and you can fix the rest yourself. <Link to="/settings#ai" className="font-bold text-accent underline">Add your AI key</Link> to have messy files arranged for you.</>}
+              : isPro ? <>Without an AI key, the app matches columns by their headings and you can fix the rest yourself. <Link to="/settings#ai" className="font-bold text-accent underline">Add your AI key</Link> to have messy files arranged for you.</>
+              : <>The app matches columns by their headings, and you choose the rest yourself before saving. Smart AI import comes with the Pro plan.</>}
           </p>
         </div>
       </div>

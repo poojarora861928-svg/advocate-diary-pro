@@ -63,15 +63,15 @@ export default function Dashboard() {
           <div className="w-12 h-12 rounded-2xl bg-primary-soft text-primary flex items-center justify-center"><FileSpreadsheet className="w-6 h-6" /></div>
           <div className="flex-1">
             <p className="font-bold text-ink">Bring in your cases from Excel</p>
-            <p className="text-sm text-muted-foreground">Upload your existing list in any format. AI arranges it for you, and you check it before saving.</p>
+            <p className="text-sm text-muted-foreground">Upload your existing list in any format{isPro ? " and AI arranges it for you" : ""}. You check it before saving.</p>
           </div>
           <ArrowRight className="w-5 h-5 text-primary" />
         </Link>
       )}
-      {isAdv && !ai && all.length > 0 && (
+      {isAdv && isPro && !ai && all.length > 0 && (
         <Link to="/settings#ai" className="card p-4 flex items-center gap-3 bg-accent-soft/50 border-accent/20">
           <Sparkles className="w-5 h-5 text-accent" />
-          <p className="text-sm flex-1"><b>Turn on AI features:</b> add your own AI key in Settings to use {isPro ? "Ask AI, smart import and AI Data Cleanup" : "smart Excel import"}.</p>
+          <p className="text-sm flex-1"><b>Turn on AI features:</b> add your own AI key in Settings to use Ask AI, smart import and AI Data Cleanup.</p>
           <ArrowRight className="w-4 h-4 text-accent" />
         </Link>
       )}
